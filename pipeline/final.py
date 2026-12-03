@@ -5,13 +5,16 @@ import os
 NOSNOW=len(sys.argv)>1; OUT='final_nosnow' if NOSNOW else 'final'; os.makedirs(OUT,exist_ok=True)
 vm=np.load('snow/vidmasks.npy')   # (187,2,H,W/8) packed
 ppdir='pp/out/frames/frames'
+GM=np.load('glass/gm.npy')
 X0,Y0,W,H=40,540,520,280
 k=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(9,9))
 for n in range(1,188):
     im=cv2.imread('f/%04d.png'%n)
     # 1) wiper removal paste-back
     if 60<=n<=110:
-        inp=cv2.imread('pp3/out/frames/frames/%04d.png'%(n-60)); m=cv2.imread('pp3/masks/%04d.png'%(n-60),0)
+        inp=cv2.imread('glass/out/%04d.png'%(n-60)); m=cv2.imread('pp3/masks/%04d.png'%(n-60),0)
+        g=(GM[n-60]>0).astype(np.uint8); c,_=cv2.findContours(g,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+        hh=np.zeros_like(m); cv2.fillPoly(hh,[cv2.convexHull(max(c,key=cv2.contourArea))],255); m=np.maximum(m,hh)
     else:
         inp=cv2.imread('%s/%04d.png'%(ppdir,n-1)); m=cv2.imread('pp/masks/%04d.png'%(n-1),0)
     a=cv2.GaussianBlur(cv2.dilate(m,k).astype(np.float32)/255.,(0,0),2.5)[...,None]

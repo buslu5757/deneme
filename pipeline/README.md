@@ -19,3 +19,6 @@ Kaynak: IMG_4622.mov (HEVC 10-bit HLG, 187 kare @30fps). GPU yok, her şey CPU'd
 
 ## v4 (karsız)
 `python3 final.py nosnow` → sadece silecekler silinir, yol orijinal kalır. Aynı ffmpeg derecelendirmesi. Çıktı: audi_story_v4.mp4
+
+## v5 (cam sabitleme)
+Silecek silinse de camdaki ıslaklık deseni süpürülerek değişiyordu. `glass_track.py` ön camı SAM2 ile takip eder (kare 60–110), `glass_fix.py` kare 64 (silmeden önce) ve 106 (sonra) camlarını araba gövdesindeki LK izleriyle bulunan homografiyle her kareye oturtup smoothstep ile çapraz geçiş yapar. Süpürme çizgisi kalmaz. Çıktı: audi_story_v5.mp4
