@@ -22,3 +22,6 @@ Kaynak: IMG_4622.mov (HEVC 10-bit HLG, 187 kare @30fps). GPU yok, her şey CPU'd
 
 ## v5 (cam sabitleme)
 Silecek silinse de camdaki ıslaklık deseni süpürülerek değişiyordu. `glass_track.py` ön camı SAM2 ile takip eder (kare 60–110), `glass_fix.py` kare 64 (silmeden önce) ve 106 (sonra) camlarını araba gövdesindeki LK izleriyle bulunan homografiyle her kareye oturtup smoothstep ile çapraz geçiş yapar. Süpürme çizgisi kalmaz. Çıktı: audi_story_v5.mp4
+
+## v6 (farlar)
+`headlight_fx.py`: araba maskesi içinde parlak+sarı pikseller = yanan LED. Çekirdek soğuk beyaza çekilir, lambanın hemen dışında ince koyu halka (keskin siluet), 4 yarıçaplı yumuşak bloom (screen blend). v5 karelerine bloom=1.0 ile uygulandı. Çıktı: audi_story_v6.mp4
