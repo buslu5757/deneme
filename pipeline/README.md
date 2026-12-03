@@ -16,3 +16,6 @@ Kaynak: IMG_4622.mov (HEVC 10-bit HLG, 187 kare @30fps). GPU yok, her şey CPU'd
    Yol maskesi zamanda [0.25,0.5,0.25] ile yumuşatıldı.
 6. **Final** (`final.py` sonrası ffmpeg): setpts×300/187 + minterpolate(mci,aobmc,bidir) 30fps,
    lanczos 1080x1920, cas=0.5, önceki curves/eq/colorbalance, H.264 High CRF16, sessiz, tam 300 kare.
+
+## v4 (karsız)
+`python3 final.py nosnow` → sadece silecekler silinir, yol orijinal kalır. Aynı ffmpeg derecelendirmesi. Çıktı: audi_story_v4.mp4

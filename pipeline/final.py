@@ -2,7 +2,7 @@ import sys, numpy as np, cv2, glob
 sys.path.insert(0,'snow')
 from snowfx import snowify
 import os
-os.makedirs('final',exist_ok=True)
+NOSNOW=len(sys.argv)>1; OUT='final_nosnow' if NOSNOW else 'final'; os.makedirs(OUT,exist_ok=True)
 vm=np.load('snow/vidmasks.npy')   # (187,2,H,W/8) packed
 ppdir='pp/out/frames/frames'
 X0,Y0,W,H=40,540,520,280
@@ -22,6 +22,6 @@ for n in range(1,188):
         i=min(max(i,1),187); return np.unpackbits(vm[i-1,c],axis=-1)[:,:im.shape[1]].astype(np.float32)
     road=0.25*get(n-1,1)+0.5*get(n,1)+0.25*get(n+1,1)
     car=get(n,0)
-    out=snowify(im,road,car,berm=True)
-    cv2.imwrite('final/%04d.png'%n,out)
+    out=im if NOSNOW else snowify(im,road,car,berm=True)
+    cv2.imwrite(OUT+'/%04d.png'%n,out)
 print('done')
