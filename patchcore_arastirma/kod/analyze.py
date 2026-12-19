@@ -1,0 +1,270 @@
+import json, os, sys, numpy as np, collections
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUTD = sys.argv[1]
+FIG = os.path.join(OUTD, 'figurler'); os.makedirs(FIG, exist_ok=True)
+R = [json.loads(l) for l in open(os.path.join(HERE, 'results.jsonl'))]
+SC = ['candle', 'capsules', 'pcb1', 'macaroni2']
+BLUE, ORANGE, AQUA, YELLOW = '#257de0', '#f47230', '#00b894', '#f2a600'
+TXT, TXT2, GRID = '#191919', '#666666', '#e6e6e6'
+plt.rcParams.update({'font.size': 10, 'axes.edgecolor': TXT2, 'axes.labelcolor': TXT, 'xtick.color': TXT2,
+                     'ytick.color': TXT2, 'axes.grid': True, 'grid.color': GRID, 'grid.linewidth': 0.8,
+                     'axes.spines.top': False, 'axes.spines.right': False, 'lines.linewidth': 2,
+                     'figure.dpi': 110, 'savefig.dpi': 200, 'savefig.bbox': 'tight'})
+
+
+def sel(exp=None, cats=SC, **kw):
+    out = []
+    for r in R:
+        if exp and r['exp'] not in (exp if isinstance(exp, (list, tuple)) else [exp]):
+            continue
+        if cats and r['cat'] not in cats:
+            continue
+        if all(r.get(k, DEF.get(k)) == v for k, v in kw.items()):
+            out.append(r)
+    return out
+
+
+DEF = dict(bb='wrn50', layers=['layer2', 'layer3'], patchsize=3, tgt_dim=1024, sampler='greedy', ratio=0.1, k=1,
+           resize=256, crop=224, n_train=None, reweight_b=0, sqrt_dist=False, proj_dim=128, img_agg='max', seed=0)
+BASE_EXPS = ['baseline', 'ratio', 'k', 'reweight', 'img_agg', 'proj_dim', 'seed', 'layers', 'patchsize', 'tgt_dim',
+             'backbone', 'resolution', 'n_train']
+
+
+def row(cfg, cats=SC, exps=BASE_EXPS):
+    rs = [r for r in sel(exps, cats, **cfg)]
+    by = {}
+    for r in rs:
+        by.setdefault(r['cat'], r)
+    return by
+
+
+def mean(by, key):
+    v = [r[key] for r in by.values() if key in r]
+    return np.mean(v) if v else float('nan')
+
+
+METRICS = [('img_auroc', 'img AUROC'), ('pix_auroc', 'pix AUROC'), ('pix_ap', 'pix AP'), ('aupro', 'AUPRO')]
+
+
+def table(title, rows, extra=('bank', 't_knn_per_img_ms')):
+    """rows: list of (label, cfg)"""
+    lines = [f'**{title}**', '',
+             '| Ayar | ' + ' | '.join(m[1] for m in METRICS) + ' | ' + ' | '.join(f'img AUROC {c}' for c in SC) +
+             (' | banka | kNN ms/görüntü' if extra else '') + ' |',
+             '|' + '---|' * (1 + len(METRICS) + len(SC) + (2 if extra else 0))]
+    for lab, cfg in rows:
+        by = row(cfg)
+        if not by:
+            continue
+        cells = [f'{100 * mean(by, k):.1f}' if not np.isnan(mean(by, k)) else '–' for k, _ in METRICS]
+        pc = [f'{100 * by[c]["img_auroc"]:.1f}' if c in by else '–' for c in SC]
+        ex = []
+        if extra:
+            ex = [f'{int(mean(by, "bank"))}', f'{mean(by, "t_knn_per_img_ms"):.1f}']
+        n = len(by)
+        lines.append(f'| {lab}' + ('' if n == len(SC) else f' (n={n})') + ' | ' + ' | '.join(cells + pc + ex) + ' |')
+    return '\n'.join(lines) + '\n'
+
+
+md = ['# Deney tabloları (otomatik üretildi)', '',
+      'Tüm değerler 4 VisA kategorisinin (candle, capsules, pcb1, macaroni2) ortalamasıdır, %. '
+      'Varsayılan: WRN50 (timm), layer2+3, p=3, 1024-d, greedy coreset %10, k=1, 256→224 crop, 200 eğitim görüntüsü.', '']
+
+md.append(table('Coreset oranı ve örnekleyici', [
+    ('%100 (coreset yok)', dict(sampler='none', ratio=1.0)),
+    ('greedy %25', dict(ratio=0.25)), ('greedy %10 (baseline)', dict(ratio=0.1)), ('greedy %5', dict(ratio=0.05)),
+    ('greedy %1', dict(ratio=0.01)), ('greedy %0.1', dict(ratio=0.001)),
+    ('random %25', dict(sampler='random', ratio=0.25)), ('random %10', dict(sampler='random', ratio=0.1)),
+    ('random %1', dict(sampler='random', ratio=0.01)), ('random %0.1', dict(sampler='random', ratio=0.001))]))
+md.append(table('Skorlama: k (komşu ortalaması), Eq.7 yeniden ağırlıklandırma, görüntü skoru birleştirme (greedy %10)', [
+    ('k=1, max (baseline)', dict()), ('k=3', dict(k=3)), ('k=5', dict(k=5)), ('k=9', dict(k=9)),
+    ('k=5, sqrt uzaklık', dict(k=5, sqrt_dist=True)),
+    ('Eq.7 reweight b=3', dict(reweight_b=3)), ('Eq.7 reweight b=9 (anomalib varsayılanı)', dict(reweight_b=9)),
+    ('görüntü skoru = top-10 yama ort.', dict(img_agg='top10')), ('top-50 yama ort.', dict(img_agg='top50')),
+    ('tüm yamaların ortalaması', dict(img_agg='mean'))], extra=False))
+md.append(table('Katman seçimi (greedy %1)', [
+    ('layer1', dict(ratio=0.01, layers=['layer1'])), ('layer2', dict(ratio=0.01, layers=['layer2'])),
+    ('layer3', dict(ratio=0.01, layers=['layer3'])), ('layer1+2', dict(ratio=0.01, layers=['layer1', 'layer2'])),
+    ('layer2+3 (varsayılan)', dict(ratio=0.01)), ('layer1+2+3', dict(ratio=0.01, layers=['layer1', 'layer2', 'layer3']))]))
+md.append(table('Komşuluk (patch) boyutu p (greedy %1)', [
+    (f'p={p}', dict(ratio=0.01, patchsize=p)) for p in [1, 3, 5, 7]]))
+md.append(table('Öznitelik boyutu (target_embed_dimension, greedy %1)', [
+    (f'{d}', dict(ratio=0.01, tgt_dim=d)) for d in [128, 256, 512, 1024]]))
+md.append(table('Backbone ve çözünürlük (greedy %1)', [
+    ('WRN50, 256→224 crop', dict(ratio=0.01)), ('ResNet18, 256→224 crop', dict(ratio=0.01, bb='r18')),
+    ('WRN50, 256 (crop yok)', dict(ratio=0.01, resize=256, crop=256)),
+    ('WRN50, 366→320 crop', dict(ratio=0.01, resize=366, crop=320))]))
+md.append(table('Coreset projeksiyon boyutu ve tohum (greedy %1)', [
+    ('proj 16', dict(ratio=0.01, proj_dim=16)), ('proj 32', dict(ratio=0.01, proj_dim=32)),
+    ('proj 128 (varsayılan)', dict(ratio=0.01)), ('projeksiyon yok (1024)', dict(ratio=0.01, proj_dim=0)),
+    ('seed 1', dict(ratio=0.01, seed=1)), ('seed 2', dict(ratio=0.01, seed=2))]))
+md.append(table('Eğitim görüntü sayısı (n<5: coreset yok, n≥5: greedy %10)', [
+    (f'n={n}', dict(n_train=n, ratio=0.1 if n >= 5 else 1.0)) for n in [1, 2, 5, 10, 25, 50, 100]] +
+    [('n=200 (tümü)', dict())]))
+
+# sigma table
+sg = collections.defaultdict(dict)
+for r in sel('sigma'):
+    sg[r['sigma']][r['cat']] = r
+if sg:
+    md += ['**Gauss yumuşatma σ (greedy %10 haritası üzerinde, post-hoc)**', '', '| σ | pix AUROC | pix AP | AUPRO |', '|---|---|---|---|']
+    for s in sorted(sg):
+        by = sg[s]
+        md.append(f'| {s} | {100 * mean(by, "pix_auroc"):.2f} | {100 * mean(by, "pix_ap"):.2f} | {100 * mean(by, "aupro"):.2f} |')
+    md.append('')
+
+# other 8 categories baseline
+oth = [r for r in R if r['exp'] in ('baseline', 'ratio') and r['cat'] not in SC]
+allc = sorted(set(r['cat'] for r in R if r['exp'] in ('baseline', 'ratio')))
+if oth:
+    md += ['**Tüm 12 VisA kategorisi — baseline (greedy %10) ve greedy %1**', '',
+           '| kategori | img AUROC %10 | pix AUROC %10 | pix AP %10 | AUPRO %10 | img AUROC %1 | pix AP %1 |', '|---|---|---|---|---|---|---|']
+    acc = collections.defaultdict(list)
+    for c in allc:
+        b = [r for r in R if r['cat'] == c and r['exp'] == 'baseline']
+        o = [r for r in R if r['cat'] == c and r['exp'] == 'ratio' and r.get('ratio') == 0.01 and r.get('sampler', 'greedy') == 'greedy']
+        if not b:
+            continue
+        b = b[0]; o = o[0] if o else {}
+        vals = [b['img_auroc'], b['pix_auroc'], b['pix_ap'], b['aupro'], o.get('img_auroc', np.nan), o.get('pix_ap', np.nan)]
+        for i, v in enumerate(vals):
+            acc[i].append(v)
+        md.append(f'| {c} | ' + ' | '.join(f'{100 * v:.1f}' for v in vals) + ' |')
+    md.append('| **ortalama** | ' + ' | '.join(f'**{100 * np.nanmean(acc[i]):.1f}**' for i in range(6)) + ' |')
+    md.append('')
+
+# contamination
+ct = [r for r in R if r['exp'] == 'contam']
+if ct:
+    md += ['**Eğitim setine anomali karışması (kontaminasyon)** — img AUROC, 4 kategori ortalaması. '
+           '"overlap": karıştırılan anomali görüntüleri test setinde de var; "no-overlap": test setinden çıkarıldı.', '',
+           '| örnekleyici | %0 overlap | %5 overlap | %10 overlap | %5 no-overlap | %10 no-overlap | pix AUROC %10 overlap |', '|---|---|---|---|---|---|---|']
+    for smp, rt in [('greedy', 0.1), ('greedy', 0.01), ('random', 0.1), ('random', 0.01)]:
+        def m(fr, key):
+            v = [r[key] for r in ct if r['sampler'] == smp and r['ratio'] == rt and r['frac'] == fr]
+            return f'{100 * np.mean(v):.1f}' + ('' if len(v) == 4 else f' (n={len(v)})') if v else '–'
+        md.append(f'| {smp} %{rt * 100:g} | {m(0.0, "img_auroc_overlap")} | {m(0.05, "img_auroc_overlap")} | {m(0.1, "img_auroc_overlap")} | '
+                  f'{m(0.05, "img_auroc_noov")} | {m(0.1, "img_auroc_noov")} | {m(0.1, "pix_auroc_overlap")} |')
+    md.append('')
+
+open(os.path.join(OUTD, 'deneyler', 'tablolar.md'), 'w').write('\n'.join(md))
+
+
+# ---------------- figures
+def save(fig, name):
+    fig.savefig(os.path.join(FIG, name)); plt.close(fig)
+
+
+# 1 coreset
+ratios = [0.001, 0.01, 0.05, 0.1, 0.25]
+fig, axs = plt.subplots(1, 2, figsize=(10, 3.8))
+for ax, key, lab in [(axs[0], 'img_auroc', 'Görüntü AUROC (%)'), (axs[1], 'aupro', 'AUPRO (%)')]:
+    for smp, col, name in [('greedy', BLUE, 'greedy coreset'), ('random', ORANGE, 'rastgele')]:
+        xs, ys = [], []
+        for rt in ratios:
+            by = row(dict(sampler=smp, ratio=rt))
+            if len(by) == len(SC):
+                xs.append(rt * 100); ys.append(100 * mean(by, key))
+        ax.plot(xs, ys, color=col, marker='o', ms=6, label=name)
+        if xs:
+            ax.annotate(name, (xs[-1], ys[-1]), xytext=(6, 0), textcoords='offset points', color=TXT, va='center', fontsize=9)
+    full = row(dict(sampler='none', ratio=1.0), cats=SC[:2])
+    ax.set_xscale('log'); ax.set_xlabel('Hafıza bankasında tutulan oran (%)'); ax.set_ylabel(lab)
+    ax.set_xlim(0.07, 60)
+axs[0].legend(frameon=False, loc='lower right')
+fig.suptitle('Coreset oranı: greedy vs rastgele (VisA, 4 kategori ort.)', color=TXT)
+save(fig, 'coreset_orani.png')
+
+# 2 few-shot
+ns = [1, 2, 5, 10, 25, 50, 100, 200]
+fig, axs = plt.subplots(1, 2, figsize=(10, 3.8))
+for ax, key, lab in [(axs[0], 'img_auroc', 'Görüntü AUROC (%)'), (axs[1], 'aupro', 'AUPRO (%)')]:
+    xs, ys = [], []
+    for n in ns:
+        by = row(dict(n_train=n, ratio=0.1 if n >= 5 else 1.0)) if n < 200 else row(dict())
+        if len(by) == len(SC):
+            xs.append(n); ys.append(100 * mean(by, key))
+    ax.plot(xs, ys, color=BLUE, marker='o', ms=6)
+    for x, y in zip(xs, ys):
+        if x in (1, 10, 200):
+            ax.annotate(f'{y:.1f}', (x, y), xytext=(0, 8), textcoords='offset points', ha='center', color=TXT, fontsize=9)
+    ax.set_xscale('log'); ax.set_xlabel('Eğitim görüntüsü sayısı'); ax.set_ylabel(lab)
+fig.suptitle('Az örnekle PatchCore (VisA, 4 kategori ort.)', color=TXT)
+save(fig, 'egitim_sayisi.png')
+
+# 3 sigma
+if sg:
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.5))
+    ss = sorted(sg)
+    for ax, key, lab in [(axs[0], 'pix_auroc', 'Piksel AUROC (%)'), (axs[1], 'pix_ap', 'Piksel AP (%)')]:
+        ax.plot(ss, [100 * mean(sg[s], key) for s in ss], color=BLUE, marker='o', ms=6)
+        ax.axvline(4, color=TXT2, lw=1, ls='--'); ax.text(4.2, ax.get_ylim()[0], 'σ=4 (varsayılan)', color=TXT2, fontsize=8, va='bottom')
+        ax.set_xlabel('Gauss σ (piksel)'); ax.set_ylabel(lab)
+    fig.suptitle('Harita yumuşatma: AUROC ↑ ama küçük defekt AP ↓', color=TXT)
+    save(fig, 'sigma.png')
+
+# 4 layers / patch / dim bars
+def bars(name, title, items):
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.4))
+    labs = [i[0] for i in items]
+    for ax, key, lab in [(axs[0], 'img_auroc', 'Görüntü AUROC (%)'), (axs[1], 'pix_ap', 'Piksel AP (%)')]:
+        vals = [100 * mean(row(c), key) for _, c in items]
+        ax.bar(range(len(vals)), vals, color=BLUE, width=0.6, edgecolor='white', linewidth=2)
+        lo = np.nanmin(vals); hi = np.nanmax(vals)
+        ax.set_ylim(max(0, lo - (hi - lo) * 0.6 - 1), hi + (hi - lo) * 0.25 + 0.5)
+        for i, v in enumerate(vals):
+            ax.text(i, v, f'{v:.1f}', ha='center', va='bottom', fontsize=8, color=TXT)
+        ax.set_xticks(range(len(vals))); ax.set_xticklabels(labs, fontsize=8); ax.set_ylabel(lab); ax.grid(axis='x', visible=False)
+    fig.suptitle(title, color=TXT)
+    save(fig, name)
+
+
+bars('katmanlar.png', 'Katman seçimi (WRN50, greedy %1)', [
+    ('L1', dict(ratio=0.01, layers=['layer1'])), ('L2', dict(ratio=0.01, layers=['layer2'])),
+    ('L3', dict(ratio=0.01, layers=['layer3'])), ('L1+2', dict(ratio=0.01, layers=['layer1', 'layer2'])),
+    ('L2+3', dict(ratio=0.01)), ('L1+2+3', dict(ratio=0.01, layers=['layer1', 'layer2', 'layer3']))])
+bars('patch_boyutu.png', 'Komşuluk boyutu p (greedy %1)', [(f'p={p}', dict(ratio=0.01, patchsize=p)) for p in [1, 3, 5, 7]])
+bars('boyut.png', 'Öznitelik boyutu (greedy %1)', [(f'{d}', dict(ratio=0.01, tgt_dim=d)) for d in [128, 256, 512, 1024]])
+bars('backbone_cozunurluk.png', 'Backbone ve çözünürlük (greedy %1)', [
+    ('WRN50\n224', dict(ratio=0.01)), ('R18\n224', dict(ratio=0.01, bb='r18')),
+    ('WRN50\n256 crop yok', dict(ratio=0.01, resize=256, crop=256)), ('WRN50\n320', dict(ratio=0.01, resize=366, crop=320))])
+
+# 5 anomaly maps
+cats = [c for c in SC if os.path.exists(os.path.join(HERE, f'maps_{c}.npz'))]
+if cats:
+    fig, axs = plt.subplots(len(cats), 6, figsize=(13, 2.3 * len(cats)))
+    axs = np.atleast_2d(axs)
+    for i, c in enumerate(cats):
+        z = np.load(os.path.join(HERE, f'maps_{c}.npz'))
+        vmax = np.percentile(z['amap'], 99.5)
+        for j in range(3):
+            a = axs[i, 2 * j]; b = axs[i, 2 * j + 1]
+            a.imshow(z['img'][j]); a.contour(z['mask'][j], levels=[0.5], colors=['#ec4647'], linewidths=1)
+            b.imshow(z['img'][j]); b.imshow(z['amap'][j], cmap='magma', alpha=0.55, vmin=np.percentile(z['amap'], 5), vmax=vmax)
+            for x in (a, b):
+                x.set_xticks([]); x.set_yticks([]); x.grid(False)
+            if i == 0:
+                a.set_title('görüntü + GT', fontsize=9); b.set_title('anomali haritası', fontsize=9)
+        axs[i, 0].set_ylabel(c, fontsize=10)
+    fig.suptitle('PatchCore anomali haritaları (WRN50, %10, σ=4) — kırmızı kontur: gerçek defekt', color=TXT)
+    save(fig, 'anomali_haritalari.png')
+
+# 6 contamination
+if ct:
+    fig, ax = plt.subplots(figsize=(6.5, 3.8))
+    for (smp, rt), col in zip([('greedy', 0.1), ('greedy', 0.01), ('random', 0.1), ('random', 0.01)], [BLUE, AQUA, ORANGE, YELLOW]):
+        xs, ys = [], []
+        for fr in [0.0, 0.05, 0.1]:
+            v = [r['img_auroc_overlap'] for r in ct if r['sampler'] == smp and r['ratio'] == rt and r['frac'] == fr]
+            if len(v) == 4:
+                xs.append(fr * 100); ys.append(100 * np.mean(v))
+        ax.plot(xs, ys, color=col, marker='o', ms=6, label=f'{smp} %{rt * 100:g}')
+    ax.set_xlabel('Eğitim setine karışan anomali oranı (%)'); ax.set_ylabel('Görüntü AUROC (%) — overlap')
+    ax.set_xticks([0, 5, 10]); ax.legend(frameon=False)
+    ax.set_title('Kirli eğitim verisi: greedy coreset aykırıları sever', color=TXT, fontsize=10)
+    save(fig, 'kontaminasyon.png')
+print('ok')
