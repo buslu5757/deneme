@@ -50,23 +50,29 @@ def mean(by, key):
 METRICS = [('img_auroc', 'img AUROC'), ('pix_auroc', 'pix AUROC'), ('pix_ap', 'pix AP'), ('aupro', 'AUPRO')]
 
 
-def table(title, rows, extra=('bank', 't_knn_per_img_ms')):
-    """rows: list of (label, cfg)"""
+def table(title, rows, extra=('bank', 't_knn_per_img_ms'), ref=None):
+    """rows: list of (label, cfg); ref: reference cfg for paired deltas"""
+    refby = row(ref if ref is not None else rows[0][1])
     lines = [f'**{title}**', '',
-             '| Ayar | ' + ' | '.join(m[1] for m in METRICS) + ' | ' + ' | '.join(f'img AUROC {c}' for c in SC) +
+             '| Ayar | ' + ' | '.join(m[1] for m in METRICS) + ' | Δ img AUROC | Δ AUPRO | ' + ' | '.join(f'img AUROC {c}' for c in SC) +
              (' | banka | kNN ms/görüntü' if extra else '') + ' |',
-             '|' + '---|' * (1 + len(METRICS) + len(SC) + (2 if extra else 0))]
+             '|' + '---|' * (3 + len(METRICS) + len(SC) + (2 if extra else 0))]
     for lab, cfg in rows:
         by = row(cfg)
         if not by:
             continue
+        com = [c for c in by if c in refby]
+        def dl(k):
+            v = [by[c][k] - refby[c][k] for c in com if k in by[c] and k in refby[c]]
+            return f'{100 * np.mean(v):+.1f}' if v else '–'
+        deltas = [dl('img_auroc'), dl('aupro')]
         cells = [f'{100 * mean(by, k):.1f}' if not np.isnan(mean(by, k)) else '–' for k, _ in METRICS]
         pc = [f'{100 * by[c]["img_auroc"]:.1f}' if c in by else '–' for c in SC]
         ex = []
         if extra:
             ex = [f'{int(mean(by, "bank"))}', f'{mean(by, "t_knn_per_img_ms"):.1f}']
         n = len(by)
-        lines.append(f'| {lab}' + ('' if n == len(SC) else f' (n={n})') + ' | ' + ' | '.join(cells + pc + ex) + ' |')
+        lines.append(f'| {lab}' + ('' if n == len(SC) else f' (n={n})') + ' | ' + ' | '.join(cells + deltas + pc + ex) + ' |')
     return '\n'.join(lines) + '\n'
 
 
@@ -74,35 +80,35 @@ md = ['# Deney tabloları (otomatik üretildi)', '',
       'Tüm değerler 4 VisA kategorisinin (candle, capsules, pcb1, macaroni2) ortalamasıdır, %. '
       'Varsayılan: WRN50 (timm), layer2+3, p=3, 1024-d, greedy coreset %10, k=1, 256→224 crop, 200 eğitim görüntüsü.', '']
 
-md.append(table('Coreset oranı ve örnekleyici', [
+md.append(table('Coreset oranı ve örnekleyici', ref=dict(ratio=0.1), rows=[
     ('%100 (coreset yok)', dict(sampler='none', ratio=1.0)),
     ('greedy %25', dict(ratio=0.25)), ('greedy %10 (baseline)', dict(ratio=0.1)), ('greedy %5', dict(ratio=0.05)),
     ('greedy %1', dict(ratio=0.01)), ('greedy %0.1', dict(ratio=0.001)),
     ('random %25', dict(sampler='random', ratio=0.25)), ('random %10', dict(sampler='random', ratio=0.1)),
     ('random %1', dict(sampler='random', ratio=0.01)), ('random %0.1', dict(sampler='random', ratio=0.001))]))
-md.append(table('Skorlama: k (komşu ortalaması), Eq.7 yeniden ağırlıklandırma, görüntü skoru birleştirme (greedy %10)', [
+md.append(table('Skorlama: k (komşu ortalaması), Eq.7 yeniden ağırlıklandırma, görüntü skoru birleştirme (greedy %10)', ref=dict(), rows=[
     ('k=1, max (baseline)', dict()), ('k=3', dict(k=3)), ('k=5', dict(k=5)), ('k=9', dict(k=9)),
     ('k=5, sqrt uzaklık', dict(k=5, sqrt_dist=True)),
     ('Eq.7 reweight b=3', dict(reweight_b=3)), ('Eq.7 reweight b=9 (anomalib varsayılanı)', dict(reweight_b=9)),
     ('görüntü skoru = top-10 yama ort.', dict(img_agg='top10')), ('top-50 yama ort.', dict(img_agg='top50')),
     ('tüm yamaların ortalaması', dict(img_agg='mean'))], extra=False))
-md.append(table('Katman seçimi (greedy %1)', [
+md.append(table('Katman seçimi (greedy %1)', ref=dict(ratio=0.01), rows=[
     ('layer1', dict(ratio=0.01, layers=['layer1'])), ('layer2', dict(ratio=0.01, layers=['layer2'])),
     ('layer3', dict(ratio=0.01, layers=['layer3'])), ('layer1+2', dict(ratio=0.01, layers=['layer1', 'layer2'])),
     ('layer2+3 (varsayılan)', dict(ratio=0.01)), ('layer1+2+3', dict(ratio=0.01, layers=['layer1', 'layer2', 'layer3']))]))
-md.append(table('Komşuluk (patch) boyutu p (greedy %1)', [
+md.append(table('Komşuluk (patch) boyutu p (greedy %1)', ref=dict(ratio=0.01), rows=[
     (f'p={p}', dict(ratio=0.01, patchsize=p)) for p in [1, 3, 5, 7]]))
-md.append(table('Öznitelik boyutu (target_embed_dimension, greedy %1)', [
+md.append(table('Öznitelik boyutu (target_embed_dimension, greedy %1)', ref=dict(ratio=0.01), rows=[
     (f'{d}', dict(ratio=0.01, tgt_dim=d)) for d in [128, 256, 512, 1024]]))
-md.append(table('Backbone ve çözünürlük (greedy %1)', [
+md.append(table('Backbone ve çözünürlük (greedy %1)', ref=dict(ratio=0.01), rows=[
     ('WRN50, 256→224 crop', dict(ratio=0.01)), ('ResNet18, 256→224 crop', dict(ratio=0.01, bb='r18')),
     ('WRN50, 256 (crop yok)', dict(ratio=0.01, resize=256, crop=256)),
     ('WRN50, 366→320 crop', dict(ratio=0.01, resize=366, crop=320))]))
-md.append(table('Coreset projeksiyon boyutu ve tohum (greedy %1)', [
+md.append(table('Coreset projeksiyon boyutu ve tohum (greedy %1)', ref=dict(ratio=0.01), rows=[
     ('proj 16', dict(ratio=0.01, proj_dim=16)), ('proj 32', dict(ratio=0.01, proj_dim=32)),
     ('proj 128 (varsayılan)', dict(ratio=0.01)), ('projeksiyon yok (1024)', dict(ratio=0.01, proj_dim=0)),
     ('seed 1', dict(ratio=0.01, seed=1)), ('seed 2', dict(ratio=0.01, seed=2))]))
-md.append(table('Eğitim görüntü sayısı (n<5: coreset yok, n≥5: greedy %10)', [
+md.append(table('Eğitim görüntü sayısı (n<5: coreset yok, n≥5: greedy %10)', ref=dict(), rows=[
     (f'n={n}', dict(n_train=n, ratio=0.1 if n >= 5 else 1.0)) for n in [1, 2, 5, 10, 25, 50, 100]] +
     [('n=200 (tümü)', dict())]))
 
@@ -140,15 +146,31 @@ if oth:
 # contamination
 ct = [r for r in R if r['exp'] == 'contam']
 if ct:
-    md += ['**Eğitim setine anomali karışması (kontaminasyon)** — img AUROC, 4 kategori ortalaması. '
-           '"overlap": karıştırılan anomali görüntüleri test setinde de var; "no-overlap": test setinden çıkarıldı.', '',
-           '| örnekleyici | %0 overlap | %5 overlap | %10 overlap | %5 no-overlap | %10 no-overlap | pix AUROC %10 overlap |', '|---|---|---|---|---|---|---|']
-    for smp, rt in [('greedy', 0.1), ('greedy', 0.01), ('random', 0.1), ('random', 0.01)]:
+    md += ['**Eğitim setine anomali karışması (kontaminasyon)** — img AUROC, ' + f'kategoriler: {", ".join(sorted(set(r["cat"] for r in ct)))} (ortalama). '
+           '"overlap": eğitime karıştırılan anomali görüntüleri test setinde de duruyor (aynı görüntü — en kötü durum); '
+           '"no-overlap": karıştırılanlar test setinden çıkarıldı (benzer ama farklı anomaliler). %5 = eğitim setinin %5\'i kadar anomali görüntüsü eklendi.', '',
+           '| örnekleyici | %0 | %5 overlap | %10 overlap | %5 no-overlap | %10 no-overlap | pix AUROC %10 overlap |', '|---|---|---|---|---|---|---|']
+    for smp, rt in [('greedy', 0.1), ('greedy', 0.01), ('random', 0.1)]:
         def m(fr, key):
             v = [r[key] for r in ct if r['sampler'] == smp and r['ratio'] == rt and r['frac'] == fr]
-            return f'{100 * np.mean(v):.1f}' + ('' if len(v) == 4 else f' (n={len(v)})') if v else '–'
+            return f'{100 * np.mean(v):.1f}' if v else '–'
         md.append(f'| {smp} %{rt * 100:g} | {m(0.0, "img_auroc_overlap")} | {m(0.05, "img_auroc_overlap")} | {m(0.1, "img_auroc_overlap")} | '
                   f'{m(0.05, "img_auroc_noov")} | {m(0.1, "img_auroc_noov")} | {m(0.1, "pix_auroc_overlap")} |')
+    md.append('')
+
+rb = [r for r in R if r['exp'] == 'robust']
+if rb:
+    NAMES = {'none': 'temiz', 'bright0.8': 'parlaklık ×0.8', 'bright1.2': 'parlaklık ×1.2', 'blur1.5': 'Gauss blur σ=1.5',
+             'noise10': 'Gauss gürültü σ=10', 'jpeg30': 'JPEG kalite 30', 'rot5': 'rotasyon 5°', 'rot15': 'rotasyon 15°', 'shift8': 'öteleme 8 px'}
+    md += ['**Test-zamanı kayma (drift) — banka temiz eğitimden (greedy %1), test görüntüleri bozuldu.** '
+           f'Kategoriler: {sorted(set(r["cat"] for r in rb))}. "Sadece normaller kaydı": bozulmuş normal vs temiz anomali. '
+           '"FP oranı": temiz normal skorların 95. yüzdeliği eşik alınınca bozulmuş normallerin eşiği aşma oranı (temizde ~%5).', '',
+           '| bozulma | img AUROC | pix AUROC | img AUROC (sadece normaller kaydı) | FP oranı @temiz-95p |', '|---|---|---|---|---|']
+    for k, nm in NAMES.items():
+        v = [r for r in rb if r['kind'] == k]
+        if v:
+            md.append(f'| {nm} | {100*np.mean([r["img_auroc"] for r in v]):.1f} | {100*np.mean([r["pix_auroc"] for r in v]):.1f} | '
+                      f'{100*np.mean([r["img_auroc_normals_drifted"] for r in v]):.1f} | {100*np.mean([r["fp_rate_at_clean95"] for r in v]):.0f}% |')
     md.append('')
 
 open(os.path.join(OUTD, 'deneyler', 'tablolar.md'), 'w').write('\n'.join(md))
@@ -260,7 +282,7 @@ if ct:
         xs, ys = [], []
         for fr in [0.0, 0.05, 0.1]:
             v = [r['img_auroc_overlap'] for r in ct if r['sampler'] == smp and r['ratio'] == rt and r['frac'] == fr]
-            if len(v) == 4:
+            if v:
                 xs.append(fr * 100); ys.append(100 * np.mean(v))
         ax.plot(xs, ys, color=col, marker='o', ms=6, label=f'{smp} %{rt * 100:g}')
     ax.set_xlabel('Eğitim setine karışan anomali oranı (%)'); ax.set_ylabel('Görüntü AUROC (%) — overlap')

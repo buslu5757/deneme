@@ -173,6 +173,25 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
 - **"How Low Can You Go?"** (2024): Çok az ama "prototipik" eğitim örneği seçmek tam veriyi yakalayabiliyor (25 örnekle 67 kategorinin 25'inde tam eğitimi geçmiş).
 - **MVTec AD 2**: PatchCore AU-PRO@0.05 ≈ %53.8 — yeni nesil zor benchmark'ta hâlâ çözülmekten uzak.
 - **AUPIMO** (2024): görüntü başına metrik. PatchCore VisA/Macaroni2'de üst çeyrek AUPIMO < %5 → ortalama AUROC'nin gizlediği başarısızlıklar.
+- **Backbone olarak ViT (UniFormaly, 2023):**
+  - Resmi kodda ResNet yerine ViT-B/16 konunca PatchCore düştü: tek sınıflı defekt img AUROC 93.0, çok sınıflı 88.9 (WRN50 ile ~99).
+  - WinCLIP ekinde de CLIP ViT-B/16+ ile PatchCore WRN50'yi geçemedi. ViT'de en iyi katman *son* katman çıktı, CNN'deki gibi orta katmanlar değil.
+  - → PatchCore'un 3×3 komşuluk + orta katman tasarımı CNN'e göre ayarlanmış. ViT/DINOv2 kullanacaksan AnomalyDINO tarzı (son katman, yama tokenları, komşuluk yok) daha doğru.
+- **PatchCore-Lite / PatchCore-Edge (Stropeni vd., 2026; Barusco vd. "PaSTe", CVPRW 2025) — gömülü cihaz:**
+
+  | | Backbone | Toplam bellek | Çıkarım | MVTec / VisA img AUROC | MVTec / VisA pix AUROC |
+  |---|---|---|---|---|---|
+  | PatchCore (WRN50) | 95 MB | 163 MB | 345 ms | 0.98 / 0.92 | 0.97 / 0.98 |
+  | PatchCore-Edge (MobileNetV2) | 0.95 MB | 7.05 MB | 30 ms | 0.95 / 0.86 | 0.96 / 0.91 |
+  | PatchCore-Lite (+ product quantization banka) | 0.95 MB | 1.49 MB | 130 ms | 0.86 / 0.68 | 0.94 / 0.90 |
+
+  - Gömülü cihazda ölçülmüş sayılar. MobileNetV2'ye geçmek 23× bellek kazandırıp img AUROC'yi 3–6 puan düşürüyor.
+  - Bankayı PQ ile sıkıştırmak (m=8, b=8 → 9.77 MB → 334 KB) img AUROC'yi ciddi düşürüyor, ama pixel AUROC'yi korumuş.
+  - → Bellek darsa önce coreset oranını düşür (bizim deneyde %1'de kayıp ~0). PQ son çare.
+- **Büyük ölçekte PatchCore (ADer benchmark'ı, 2024):** Tüm sınıflar tek bankada.
+  - Real-IAD'de (150k görüntü) bellek yetmedi (OOM).
+  - MVTec'te test süresi eğitilen yöntemlerden ~1000× uzun ölçüldü.
+  - Ayrıntı: `04_karsilastirma_ve_kaynaklar.md`.
 
 ### 5.9 Farklı modaliteler / alanlar
 - **3D (MVTec 3D-AD) — Back to the Feature (Horwitz & Hoshen, CVPRW 2023):** Sadece renkli görüntüyle PatchCore, o zamanki tüm 3D yöntemleri geride bıraktı. PatchCore bankasına klasik FPFH nokta bulutu tanımlayıcısı eklenince (BTF): pixel AUROC 99.3, PRO 96.4. Rotasyon değişmezliği 3D'de kilit.
@@ -221,3 +240,7 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
 - *PB-IAD*, 2025 — https://arxiv.org/abs/2508.14504
 - *FR-PatchCore*, 2024 — https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10934034/
 - anomalib MH-PatchCore uygulaması — https://github.com/open-edge-platform/anomalib/tree/main/src/anomalib/models/image/mh_patchcore
+- Stropeni vd., *Efficient Visual Anomaly Detection at the Edge* (PatchCore-Lite), 2026 — https://arxiv.org/abs/2603.20288
+- Lee vd., *UniFormaly*, 2023 — https://arxiv.org/abs/2307.12540
+- Guo vd., *Dinomaly*, CVPR 2025 — https://arxiv.org/abs/2405.14325
+- Zhang vd., *ADer: A Comprehensive Library for Benchmarking Multi-class VAD*, 2024 — https://arxiv.org/abs/2406.03262
