@@ -184,7 +184,7 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
   - ImageNet ağırlıklarıyla 2 ya da 3 katman birleştirmek arasında fark küçük. Ama 3 katman bellek kullanımını artırıyor.
   - → PatchCore'un gücünün büyük kısmı ImageNet özniteliklerinden geliyor. Lisans veya gizlilik yüzünden ImageNet ağırlığı kullanamıyorsan büyük kayıp bekle.
   - Heckler vd. (CVPRW 2023, MVTec ekibi) aynı soruyu sistematik inceliyor. Bulgu: backbone ve katman seçimine **ciddi bağımlılık** var, iyi seçilmiş tek katman pahalı ensemble'ları geçebiliyor. Makale arXiv'de yok, CVF open access'te.
-- **Sürekli öğrenme (continual) — hatta yeni ürün/varyant geldikçe:** PatchCore'da "öğrenen" tek şey bellek bankası. Bu da onu unutmaya (catastrophic forgetting) karşı doğal olarak dayanıklı yapıyor.
+- **Sürekli öğrenme (continual) — üretim hattına yeni ürün/varyant geldikçe:** PatchCore'da "öğrenen" tek şey bellek bankası. Bu da onu unutmaya (catastrophic forgetting) karşı doğal olarak dayanıklı yapıyor.
   - **Yanlış yol:** Tüm görevlerin bankalarını tek bankada birleştirmek. Normal dağılımlar karışır, eski görevler belleği domine eder, banka sınırsız büyür.
   - **PatchCoreCL:** Her görev için ayrı banka tutulur, toplam bütçe sabittir (10k/30k yama). Yeni görev gelince eski bankalar coreset ile küçültülür.
     - Testte görüntü bütün bankalara sorulur. En düşük skoru veren banka seçilir, yani görev kimliği de otomatik bulunur.
@@ -194,7 +194,7 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
     - Teorik olarak oracle coreset'e sınırlı bir fark garanti ediliyor. MVTec ve VisA'da 11 görev sıralamasında SOTA.
     - Kod: https://github.com/jungyg/ContCore
   - → Pratikte: ürün başına ayrı banka + skoru kendi normal doğrulama setine göre normalize et. Bellek sınırlıysa bankaları birlikte yeniden coreset'le.
-- **PatchCore-Lite / PatchCore-Edge (Stropeni vd., 2026; Barusco vd. "PaSTe", CVPRW 2025) — gömülü cihaz:**
+- **PatchCore-Lite / PatchCore-Edge (Stropeni vd., 2026; Barusco vd. "PaSTe", 2025) — gömülü cihaz:**
 
   | | Backbone | Toplam bellek | Çıkarım | MVTec / VisA img AUROC | MVTec / VisA pix AUROC |
   |---|---|---|---|---|---|
@@ -202,7 +202,7 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
   | PatchCore-Edge (MobileNetV2) | 0.95 MB | 7.05 MB | 30 ms | 0.95 / 0.86 | 0.96 / 0.91 |
   | PatchCore-Lite (+ product quantization banka) | 0.95 MB | 1.49 MB | 130 ms | 0.86 / 0.68 | 0.94 / 0.90 |
 
-  - Gömülü cihazda ölçülmüş sayılar. MobileNetV2'ye geçmek 23× bellek kazandırıp img AUROC'yi 3–6 puan düşürüyor.
+  - Sayılar makaleden. MobileNetV2'ye geçmek 23× bellek kazandırıp img AUROC'yi 3–6 puan düşürüyor.
   - Bankayı PQ ile sıkıştırmak (m=8, b=8 → 9.77 MB → 334 KB) img AUROC'yi ciddi düşürüyor, ama pixel AUROC'yi korumuş.
   - → Bellek darsa önce coreset oranını düşür (bizim deneyde %1'de kayıp ~0). PQ son çare.
 - **Büyük ölçekte PatchCore (ADer benchmark'ı, 2024):** Tüm sınıflar tek bankada.

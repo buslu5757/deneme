@@ -193,7 +193,7 @@
   - Önemli: VisA'da center-crop bazı defektleri **kesiyor**. Kendi verinde crop yerine ROI'ye kırp.
 - **ResNet18:** img −5.6, AUPRO −5.7. Ama bellek ve hız açısından çok daha hafif. Gömülü cihazda düşünülebilir (PatchCore-Edge'de MobileNetV2 ile benzer kayıp: `01_...md` §5.8).
 - **Kural:** önce çözünürlüğü artır, sonra layer1 ekle. İkisi birlikte pahalı.
-  - 320 px + layer1+2+3'ü birlikte denedim, 15 GB RAM'li makinede bellek yetmedi (OOM).
+  - 320 px + layer1+2+3'ü birlikte denedim, 15 GB RAM'li makinede bellek yetmedi (OOM). Eğitim görüntüsünü 100'e indirince de yetmedi: bu kez 200 test görüntüsünün embedding'i (≈5.2 GB) sığmadı. Benim kodum test embedding'ini toptan tutuyor; üretimde test görüntüleri tek tek işlenir, orada sorun eğitim tarafıdır.
   - Sebep: layer1 ızgarası 80×80. Coreset öncesi ham banka 200 görüntü × 6400 yama × 1024-d × 4 bayt ≈ **5.2 GB**, ara tensörlerle 2–3 katı.
   - Çözüm: öznitelikleri parça parça çıkarıp coreset'i akan veriyle kurmak (Sequential/Mahalanobis PatchCore'daki gibi, `01_...md` §5.8), float16, daha az eğitim görüntüsü ya da GPU.
 
