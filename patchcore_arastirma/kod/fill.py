@@ -16,7 +16,8 @@ def section(prefix, table_only=False):
         if on:
             out.append(l)
     if table_only:
-        out = [l for l in out if l.startswith('|') or l.startswith('Kategori bazında')]
+        extra = [l for l in out if l.startswith('Kategori bazında')]
+        out = [l for l in out if l.startswith('|')] + ([''] + extra if extra else [])
     return '\n'.join(out).strip()
 
 

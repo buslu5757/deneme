@@ -18,6 +18,8 @@ Görüntü başına yama sayısı (layer2 ızgarası, stride 8): `(S/8)²` → 2
 
 `Banka (byte) = N_görüntü × (S/8)² × oran × D × 4`
 
+**layer1 eklenirse** referans ızgara layer1'in stride 4 ızgarası olur: `(S/4)²`, yani yama sayısı **4×**. 320 px + layer1+2+3 için coreset öncesi ham banka 200 görüntüde 200 × 6400 × 1024 × 4 B ≈ 5.2 GB. Bizim 15 GB RAM'li CPU makinede ara tensörlerle bu bellek yetmedi.
+
 | N | S | oran | D | Banka vektörü | Bellek |
 |---|---|---|---|---|---|
 | 200 | 224 | %10 | 1024 | 15.680 | 64 MB |

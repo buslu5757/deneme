@@ -11,7 +11,7 @@
     - **pcb1:** hizalı devre kartı
     - **macaroni2:** dokulu arka plan, küçük nesneler
   - Temel ayar (baseline) ayrıca 8 kategoride daha koşuldu (12 kategorinin tamamı).
-- **Eğitim:** Hız için her kategoride rastgele **200 normal görüntü** kullanıldı (VisA'da sınıf başına ~500–1000 var). Test setinin tamamı kullanıldı.
+- **Eğitim:** Hız için her kategoride rastgele **200 normal görüntü** kullanıldı (VisA'da sınıf başına birkaç yüz ile ~1000 arası var). Test setinin tamamı kullanıldı.
 - **Varsayılan ayar (resmi kodla aynı):**
   - WideResNet50, layer2+3, 3×3 komşuluk, 1024-d
   - Greedy coreset %10 (128-d random projeksiyon)
@@ -27,7 +27,7 @@
   - Piksel AP: küçük defektlerde AUROC'den çok daha bilgilendirici
   - AUPRO@0.3: bölge bazlı lokalizasyon. Kendi implementasyonum, 300 eşik.
 - **Δ sütunları:** Her ayarın, *aynı kategorilerdeki* temel ayara göre farkı. Bazı ayarlar (layer1, p=7, proj16) sadece candle'da koşuldu. Onların Δ'sı candle'ın kendi temeline göre hesaplandı.
-- Kategori başına tek tohum (seed). Coreset tohumu değişince img AUROC ~±0.5 oynuyor (§3.8). **<1 puanlık farkları gürültü say.**
+- Kategori başına tek tohum (seed). Coreset tohumu değişince 4 kategori ortalamasında img AUROC −0.1 ile +0.6 arası oynuyor, tek bir zor kategoride 3 puana kadar (§3.7). **<1 puanlık ortalama farkları gürültü say.**
 
 ## 1. Temel ayarın sonuçları
 
@@ -57,7 +57,9 @@
 
 - **candle:** defektler net ve lokal.
 - **capsules:** harita her yerde "ılık". Rastgele dizilmiş çok sayıda kapsülde normal yamaların çeşitliliği büyük, 200 görüntü bunu kapsamaya yetmiyor. Defektler de çok küçük.
-- PatchCore'un zayıf yanı tam olarak bu: **normal çeşitliliği yüksek, hizasız sahneler.**
+- **pcb1:** bükülmüş veya eksik pin net yakalanıyor. Hizalı ve tekrar eden sahnede PatchCore çok iyi.
+- **macaroni2:** gerçek defektler (küçük çatlak, leke) genelde en sıcak nokta. Ama dokulu yeşil arka plan ve makarnanın doğal kenar şekilleri de "ılık". Bu yüzden piksel AP %4 gibi çok düşük çıkıyor: defektler bir avuç piksel, arka plandaki yanlış pozitifler on binlerce piksel.
+- PatchCore'un zayıf yanı tam olarak bu: **normal çeşitliliği yüksek, hizasız ya da dokulu sahneler.** Bu durumlarda çözünürlük + layer1 (§3.3, §3.6) ve ön plan maskesi (`03_pratik_rehber.md` §3b) en çok işe yarıyor.
 
 ## 3. Parametre etkileri
 
@@ -190,7 +192,10 @@
   - Ama arka plan da artıyor; macaroni2'de img −5.8.
   - Önemli: VisA'da center-crop bazı defektleri **kesiyor**. Kendi verinde crop yerine ROI'ye kırp.
 - **ResNet18:** img −5.6, AUPRO −5.7. Ama bellek ve hız açısından çok daha hafif. Gömülü cihazda düşünülebilir (PatchCore-Edge'de MobileNetV2 ile benzer kayıp: `01_...md` §5.8).
-- **Kural:** önce çözünürlüğü artır, sonra layer1 ekle. İkisi birlikte pahalı. 512 px + layer1+2+3 için GPU şart.
+- **Kural:** önce çözünürlüğü artır, sonra layer1 ekle. İkisi birlikte pahalı.
+  - 320 px + layer1+2+3'ü birlikte denedim, 15 GB RAM'li makinede bellek yetmedi (OOM).
+  - Sebep: layer1 ızgarası 80×80. Coreset öncesi ham banka 200 görüntü × 6400 yama × 1024-d × 4 bayt ≈ **5.2 GB**, ara tensörlerle 2–3 katı.
+  - Çözüm: öznitelikleri parça parça çıkarıp coreset'i akan veriyle kurmak (Sequential/Mahalanobis PatchCore'daki gibi, `01_...md` §5.8), float16, daha az eğitim görüntüsü ya da GPU.
 
 ### 3.7 Coreset iç ayarları: projeksiyon boyutu ve tohum
 
@@ -280,7 +285,9 @@ Deney: test setindeki anomali görüntülerinden eğitim setinin %5'i ve %10'u k
 
 ## 5. Test zamanı kayma (drift): ışık, bulanıklık, gürültü, sıkıştırma, konum
 
-Senaryo: banka temiz görüntülerle kuruldu, sonra hatta kamera veya ışık değişti. Test görüntülerinin tamamı (normal + anomali) bozuldu.
+Senaryo: banka temiz görüntülerle kuruldu (greedy %1), sonra hatta kamera veya ışık değişti. Test görüntülerinin tamamı (normal + anomali) bozuldu. Kategoriler: candle, pcb1, capsules (3 kategori ortalaması).
+
+"Sadece normaller kaydı" sütunu: sadece normal görüntüler bozuldu, anomaliler temiz kaldı (kayma tek başına normalleri anomali gibi gösteriyor mu?). FP oranı: temiz normal skorlarının 95. yüzdeliği eşik alındığında bozulmuş normallerin alarm oranı (temizde tanım gereği ~%5).
 
 ![drift](figurler/drift.png)
 
@@ -303,7 +310,7 @@ Senaryo: banka temiz görüntülerle kuruldu, sonra hatta kamera veya ışık de
   - hafif blur ve JPEG q30 → üç kategoride de %100
   - gürültü σ=10 → candle %100, capsules %88, pcb1 %7
 - Hatta AUROC'yi koruyup eşiği bozan bir kayma, AUROC tablosunda **görünmez**. Sahada ilk gün patlayan şey bu.
-- **15° rotasyon ve agresif JPEG sıralamayı da bozuyor** (AUROC 50'lere iniyor). Banka bu görünümleri hiç görmedi.
+- **Blur, 15° rotasyon ve agresif JPEG sıralamayı da bozuyor:** 3 kategori ortalamasında AUROC 65–71'e iniyor (candle'da JPEG ile 48, pcb1'de blur ile 38). Banka bu görünümleri hiç görmedi.
 - Etki kategoriye göre çok değişiyor:
   - pcb1: hafif blur'da çöküyor (ince hatlar kayboluyor), gürültüye dayanıklı
   - candle: gürültü ve JPEG'de çöküyor (düz mumlu yüzeyde doku değişiyor), blur'a görece dayanıklı
@@ -333,6 +340,7 @@ Deney:
 | ortalama + 3·std | 3.6% | 52.9% | 60.1 |
 | modifiye z-skor > 3.5 (medyan/MAD) | 3.8% | 49.4% | 62.0 |
 | F1-optimal (test etiketleriyle — makalelerdeki "hile") | 45.0% | 7.9% | 81.7 |
+
 Kategori bazında (doğrulama 95. yüzdelik / F1-optimal): candle: kaçırma 22% / 7%; capsules: kaçırma 48% / 3%; macaroni2: kaçırma 63% / 10%; pcb1: kaçırma 15% / 12%
 
 **Yorum:**
@@ -364,7 +372,7 @@ Kategori bazında (doğrulama 95. yüzdelik / F1-optimal): candle: kaçırma 22%
 | Piksel AUROC doygun, AP/AUPRO ayırt edici | AUPIMO makalesi, MVTec AD2 ve Baitieva: piksel AUROC yanıltıcı | ✅ |
 
 Literatürden farklı ya da yeni olarak not ettiklerim:
-1. **VisA'nın zor kategorilerinde (capsules) layer1 eklemek ve çözünürlüğü artırmak görüntü AUROC'yi 10 puandan fazla artırıyor.** Makaledeki MVTec deneylerinde bu etkiler ≤1 puan, çünkü MVTec'te tavana yakınsın. Kolay benchmark parametre etkilerini gizliyor.
+1. **VisA'nın zor kategorilerinde layer1 eklemek ve çözünürlüğü artırmak görüntü AUROC'yi ~10–12 puan artırıyor** (capsules: layer1+2+3 77.7 → 87.3, 320 px 77.7 → 89.6; macaroni2: 73.9 → 86.0). Makaledeki MVTec deneylerinde bu etkiler ≤1 puan, çünkü MVTec'te tavana yakınsın. Kolay benchmark parametre etkilerini gizliyor.
 2. **Görüntü skoru olarak top-k ortalaması kategoriye bağlı:** tekrarlayan nesnelerde (candle) bir miktar yardım ediyor, çok nesneli sahnede (capsules) zarar veriyor. Varsayılan "max" güvenli seçim.
 3. **Coreset projeksiyon boyutu:** 32'ye indirmek AUPRO'yu birkaç puan düşürüyor. Projeksiyonsuz (tam 1024-d) greedy ise varsayılandan *daha iyi değil.* 128-d yaklaşımı yeterli.
 
