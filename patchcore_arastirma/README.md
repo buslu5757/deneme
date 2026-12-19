@@ -11,6 +11,7 @@ Bu klasör PatchCore hakkında üç şey topluyor: literatür (orijinal makale v
 | [`02_kendi_deneylerim.md`](02_kendi_deneylerim.md) | VisA üzerinde parametre taraması: coreset, katman, p, k, σ, çözünürlük, backbone, eğitim sayısı, kirli veri, test kayması | 15 dk |
 | [`03_pratik_rehber.md`](03_pratik_rehber.md) | Kendi verinde hangi sırayla ayar yapacağın, bellek ve hız hesabı, eşik seçimi, anomalib kod örneği | 10 dk |
 | [`04_karsilastirma_ve_kaynaklar.md`](04_karsilastirma_ve_kaynaklar.md) | PatchCore'un Dinomaly, EfficientAD, SimpleNet gibi yöntemlerle karşılaştırması; ne zaman başka yöntem seçmeli; repo, veri seti ve okuma listesi | 8 dk |
+| [`05_tezler_ve_saha_tecrubeleri.md`](05_tezler_ve_saha_tecrubeleri.md) | **13 tez, 38 kullanıcı tecrübesi** (GitHub issue, blog, forum) ve **19 uygulamalı saha çalışması** (yarı iletken, X-ray, batarya, ilaç, PCB, tekstil, kablo, köprü, tıbbi); PatchCore'un nerede tuttuğu, nerede çöktüğü | 15 dk |
 | `deneyler/` | Ham tablolar (`tablolar.md`), tüm koşuların ham sonuçları (`results.jsonl`), resmi modellerin sınıf bazında sonuçları | |
 | `figurler/` | Grafikler | |
 | `kod/` | Deney kodu + **kendi verin için tarama aracı** (`patchcore_tarama.py`) | |
