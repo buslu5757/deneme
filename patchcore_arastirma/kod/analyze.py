@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUTD = sys.argv[1]
 FIG = os.path.join(OUTD, 'figurler'); os.makedirs(FIG, exist_ok=True)
-R = [json.loads(l) for l in open(os.path.join(HERE, 'results.jsonl'))]
+R = [json.loads(l) for l in open(os.environ.get('RES', os.path.join(HERE, 'results.jsonl')))]
 SC = ['candle', 'capsules', 'pcb1', 'macaroni2']
 BLUE, ORANGE, AQUA, YELLOW = '#257de0', '#f47230', '#00b894', '#f2a600'
 TXT, TXT2, GRID = '#191919', '#666666', '#e6e6e6'
@@ -173,6 +173,25 @@ if rb:
                       f'{100*np.mean([r["img_auroc_normals_drifted"] for r in v]):.1f} | {100*np.mean([r["fp_rate_at_clean95"] for r in v]):.0f}% |')
     md.append('')
 
+th = [r for r in R if r['exp'] == 'threshold']
+if th:
+    md += ['**Eşik seçimi — sadece normal doğrulama görüntüleriyle (gerçek hayat) vs test etiketleriyle (makale).** '
+           f'Kategoriler: {", ".join(sorted(set(r["cat"] for r in th)))}; 160 eğitim + 40 normal doğrulama görüntüsü, greedy %1, '
+           '3 farklı bölme ortalaması. FPR: normal test görüntülerinin hatalı alarm oranı; kaçırma: anomalilerin kaçırılma oranı.', '',
+           '| eşik yöntemi | FPR | kaçırma | F1 |', '|---|---|---|---|']
+    for mth in ['max(val)', 'p99(val)', 'p95(val)', 'p90(val)', 'mean+3std', 'z_MAD>3.5', 'oracle_F1(test)']:
+        v = [r for r in th if r['method'] == mth]
+        if v:
+            nm = {'oracle_F1(test)': 'F1-optimal (test etiketleriyle — makalelerdeki "hile")', 'max(val)': 'doğrulama maks.',
+                  'p99(val)': 'doğrulama 99. yüzdelik', 'p95(val)': 'doğrulama 95. yüzdelik', 'p90(val)': 'doğrulama 90. yüzdelik',
+                  'mean+3std': 'ortalama + 3·std', 'z_MAD>3.5': 'modifiye z-skor > 3.5 (medyan/MAD)'}[mth]
+            md.append(f'| {nm} | {100*np.mean([r["fpr"] for r in v]):.1f}% | {100*np.mean([r["miss"] for r in v]):.1f}% | {100*np.mean([r["f1"] for r in v]):.1f} |')
+    md.append('')
+    md.append('Kategori bazında (doğrulama 95. yüzdelik / F1-optimal): ' + '; '.join(
+        f'{c}: kaçırma {100*np.mean([r["miss"] for r in th if r["cat"]==c and r["method"]=="p95(val)"]):.0f}% / {100*np.mean([r["miss"] for r in th if r["cat"]==c and r["method"]=="oracle_F1(test)"]):.0f}%'
+        for c in sorted(set(r['cat'] for r in th))))
+    md.append('')
+
 open(os.path.join(OUTD, 'deneyler', 'tablolar.md'), 'w').write('\n'.join(md))
 
 
@@ -192,12 +211,11 @@ for ax, key, lab in [(axs[0], 'img_auroc', 'Görüntü AUROC (%)'), (axs[1], 'au
             if len(by) == len(SC):
                 xs.append(rt * 100); ys.append(100 * mean(by, key))
         ax.plot(xs, ys, color=col, marker='o', ms=6, label=name)
-        if xs:
-            ax.annotate(name, (xs[-1], ys[-1]), xytext=(6, 0), textcoords='offset points', color=TXT, va='center', fontsize=9)
     full = row(dict(sampler='none', ratio=1.0), cats=SC[:2])
     ax.set_xscale('log'); ax.set_xlabel('Hafıza bankasında tutulan oran (%)'); ax.set_ylabel(lab)
     ax.set_xlim(0.07, 60)
 axs[0].legend(frameon=False, loc='lower right')
+fig.subplots_adjust(wspace=0.28)
 fig.suptitle('Coreset oranı: greedy vs rastgele (VisA, 4 kategori ort.)', color=TXT)
 save(fig, 'coreset_orani.png')
 
@@ -235,13 +253,17 @@ def bars(name, title, items):
     labs = [i[0] for i in items]
     for ax, key, lab in [(axs[0], 'img_auroc', 'Görüntü AUROC (%)'), (axs[1], 'pix_ap', 'Piksel AP (%)')]:
         vals = [100 * mean(row(c), key) for _, c in items]
-        ax.bar(range(len(vals)), vals, color=BLUE, width=0.6, edgecolor='white', linewidth=2)
+        part = [len(row(c)) < len(SC) for _, c in items]
+        cols = ['#a9cdf4' if p else BLUE for p in part]
+        ax.bar(range(len(vals)), vals, color=cols, width=0.6, edgecolor='white', linewidth=2)
         lo = np.nanmin(vals); hi = np.nanmax(vals)
         ax.set_ylim(max(0, lo - (hi - lo) * 0.6 - 1), hi + (hi - lo) * 0.25 + 0.5)
         for i, v in enumerate(vals):
             ax.text(i, v, f'{v:.1f}', ha='center', va='bottom', fontsize=8, color=TXT)
-        ax.set_xticks(range(len(vals))); ax.set_xticklabels(labs, fontsize=8); ax.set_ylabel(lab); ax.grid(axis='x', visible=False)
-    fig.suptitle(title, color=TXT)
+        ax.set_xticks(range(len(vals))); ax.set_xticklabels([l + ('*' if p else '') for l, p in zip(labs, part)], fontsize=8); ax.set_ylabel(lab); ax.grid(axis='x', visible=False)
+    if any(part):
+        title += '\n* açık renk: sadece candle (diğerleri 4 kategori ortalaması) — doğrudan kıyaslama yapma'
+    fig.suptitle(title, color=TXT, fontsize=11, y=1.08 if any(part) else 0.98)
     save(fig, name)
 
 
@@ -277,16 +299,37 @@ if cats:
 
 # 6 contamination
 if ct:
-    fig, ax = plt.subplots(figsize=(6.5, 3.8))
-    for (smp, rt), col in zip([('greedy', 0.1), ('greedy', 0.01), ('random', 0.1), ('random', 0.01)], [BLUE, AQUA, ORANGE, YELLOW]):
-        xs, ys = [], []
-        for fr in [0.0, 0.05, 0.1]:
-            v = [r['img_auroc_overlap'] for r in ct if r['sampler'] == smp and r['ratio'] == rt and r['frac'] == fr]
-            if v:
-                xs.append(fr * 100); ys.append(100 * np.mean(v))
-        ax.plot(xs, ys, color=col, marker='o', ms=6, label=f'{smp} %{rt * 100:g}')
-    ax.set_xlabel('Eğitim setine karışan anomali oranı (%)'); ax.set_ylabel('Görüntü AUROC (%) — overlap')
-    ax.set_xticks([0, 5, 10]); ax.legend(frameon=False)
-    ax.set_title('Kirli eğitim verisi: greedy coreset aykırıları sever', color=TXT, fontsize=10)
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
+    for ax, key, ttl in [(axs[0], 'img_auroc_overlap', 'Karışan anomaliler testte de var'),
+                         (axs[1], 'img_auroc_noov', 'Karışanlar testten çıkarıldı')]:
+        for (smp, rt), col in zip([('greedy', 0.1), ('greedy', 0.01), ('random', 0.1)], [BLUE, AQUA, ORANGE]):
+            xs, ys = [], []
+            for fr in [0.0, 0.05, 0.1]:
+                v = [r[key] for r in ct if r['sampler'] == smp and r['ratio'] == rt and r['frac'] == fr]
+                if v:
+                    xs.append(fr * 100); ys.append(100 * np.mean(v))
+            if xs:
+                ax.plot(xs, ys, color=col, marker='o', ms=6, label=f'{smp} %{rt * 100:g}')
+        ax.set_xlabel('Eğitim setine karışan anomali oranı (%)'); ax.set_xticks([0, 5, 10])
+        ax.set_title(ttl, color=TXT, fontsize=10)
+    axs[0].set_ylabel('Görüntü AUROC (%)'); axs[0].legend(frameon=False)
+    fig.suptitle('Kirli eğitim verisi: greedy coreset aykırıları seçer, aynı defekt tipi görülmez olur', color=TXT, fontsize=11, y=1.03)
     save(fig, 'kontaminasyon.png')
+
+# 7 robustness
+rb = [r for r in R if r['exp'] == 'robust']
+if rb:
+    kinds = ['none', 'bright0.8', 'bright1.2', 'rot5', 'shift8', 'blur1.5', 'noise10', 'rot15', 'jpeg30']
+    labs = ['temiz', 'parlak.\n×0.8', 'parlak.\n×1.2', 'rot\n5°', 'öteleme\n8px', 'blur\nσ1.5', 'gürültü\nσ10', 'rot\n15°', 'JPEG\nq30']
+    fig, axs = plt.subplots(1, 2, figsize=(11, 3.8))
+    for ax, key, ttl, sc in [(axs[0], 'img_auroc', 'Görüntü AUROC (tüm test bozuk) %', 100),
+                             (axs[1], 'fp_rate_at_clean95', 'Bozuk normallerde yanlış alarm % (eşik: temiz 95p)', 100)]:
+        vals = [sc * np.mean([r[key] for r in rb if r['kind'] == k]) for k in kinds]
+        ax.bar(range(len(kinds)), vals, color=BLUE if key == 'img_auroc' else ORANGE, width=0.6, edgecolor='white', linewidth=2)
+        for x, v in enumerate(vals):
+            ax.text(x, v + 1, f'{v:.0f}', ha='center', fontsize=8, color=TXT)
+        ax.set_xticks(range(len(kinds))); ax.set_xticklabels(labs, fontsize=8); ax.set_title(ttl, color=TXT, fontsize=10)
+        ax.grid(axis='x', visible=False); ax.set_ylim(0, 108)
+    fig.suptitle(f'Test-zamanı kayma: banka temiz veriyle kuruldu ({", ".join(sorted(set(r["cat"] for r in rb)))})', color=TXT, fontsize=11, y=1.03)
+    save(fig, 'drift.png')
 print('ok')

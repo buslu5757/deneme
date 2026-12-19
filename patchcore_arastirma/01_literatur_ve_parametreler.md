@@ -177,6 +177,23 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
   - Resmi kodda ResNet yerine ViT-B/16 konunca PatchCore düştü: tek sınıflı defekt img AUROC 93.0, çok sınıflı 88.9 (WRN50 ile ~99).
   - WinCLIP ekinde de CLIP ViT-B/16+ ile PatchCore WRN50'yi geçemedi. ViT'de en iyi katman *son* katman çıktı, CNN'deki gibi orta katmanlar değil.
   - → PatchCore'un 3×3 komşuluk + orta katman tasarımı CNN'e göre ayarlanmış. ViT/DINOv2 kullanacaksan AnomalyDINO tarzı (son katman, yama tokenları, komşuluk yok) daha doğru.
+- **Ön eğitim verisinin önemi — fraktallar vs ImageNet (Ugwu vd., 2024, anomalib ile):**
+  - Aynı WRN50, ImageNet yerine yapay fraktal görüntülerle önceden eğitilmiş.
+  - PatchCore img AUROC: MVTec 98.7 → 75.1, VisA 91.1 → 80.4.
+  - Fraktal ağırlıkla en iyi katmanlar düşük seviye (1–2). Katman 3–4 ile MVTec'te ~%50'ye (rastgele tahmin) iniyor.
+  - ImageNet ağırlıklarıyla 2 ya da 3 katman birleştirmek arasında fark küçük. Ama 3 katman bellek kullanımını artırıyor.
+  - → PatchCore'un gücünün büyük kısmı ImageNet özniteliklerinden geliyor. Lisans veya gizlilik yüzünden ImageNet ağırlığı kullanamıyorsan büyük kayıp bekle.
+  - Heckler vd. (CVPRW 2023, MVTec ekibi) aynı soruyu sistematik inceliyor. Bulgu: backbone ve katman seçimine **ciddi bağımlılık** var, iyi seçilmiş tek katman pahalı ensemble'ları geçebiliyor. Makale arXiv'de yok, CVF open access'te.
+- **Sürekli öğrenme (continual) — hatta yeni ürün/varyant geldikçe:** PatchCore'da "öğrenen" tek şey bellek bankası. Bu da onu unutmaya (catastrophic forgetting) karşı doğal olarak dayanıklı yapıyor.
+  - **Yanlış yol:** Tüm görevlerin bankalarını tek bankada birleştirmek. Normal dağılımlar karışır, eski görevler belleği domine eder, banka sınırsız büyür.
+  - **PatchCoreCL:** Her görev için ayrı banka tutulur, toplam bütçe sabittir (10k/30k yama). Yeni görev gelince eski bankalar coreset ile küçültülür.
+    - Testte görüntü bütün bankalara sorulur. En düşük skoru veren banka seçilir, yani görev kimliği de otomatik bulunur.
+    - Unutma çok düşük.
+  - **PatchCoreCL++ (Continual VAD on the Edge, 2026):** Banka seçimini prototiplerle yapıyor. Çıkarım maliyetini 49.2'den 4.15 GFLOP'a (12×) düşürüyor, img F1 0.932'den biraz daha yükseliyor.
+  - **ContCore (2026):** Sabit bellekte "greedy'nin greedy'si". Yeni görev öznitelikleriyle bankayı genişlet, sonra tekrar greedy ile bütçeye indir.
+    - Teorik olarak oracle coreset'e sınırlı bir fark garanti ediliyor. MVTec ve VisA'da 11 görev sıralamasında SOTA.
+    - Kod: https://github.com/jungyg/ContCore
+  - → Pratikte: ürün başına ayrı banka + skoru kendi normal doğrulama setine göre normalize et. Bellek sınırlıysa bankaları birlikte yeniden coreset'le.
 - **PatchCore-Lite / PatchCore-Edge (Stropeni vd., 2026; Barusco vd. "PaSTe", CVPRW 2025) — gömülü cihaz:**
 
   | | Backbone | Toplam bellek | Çıkarım | MVTec / VisA img AUROC | MVTec / VisA pix AUROC |
@@ -244,3 +261,7 @@ PatchCore mantığı (yama kNN + max), ama DINOv2 ViT-S öznitelik + arka plan m
 - Lee vd., *UniFormaly*, 2023 — https://arxiv.org/abs/2307.12540
 - Guo vd., *Dinomaly*, CVPR 2025 — https://arxiv.org/abs/2405.14325
 - Zhang vd., *ADer: A Comprehensive Library for Benchmarking Multi-class VAD*, 2024 — https://arxiv.org/abs/2406.03262
+- Ugwu vd., *Fractals as Pre-training Datasets for Anomaly Detection and Localization*, 2024 — https://arxiv.org/abs/2405.06980
+- Heckler, König, Bergmann, *Exploring the Importance of Pretrained Feature Extractors for Unsupervised Anomaly Detection and Localization*, CVPRW 2023 — https://openaccess.thecvf.com/content/CVPR2023W/VAND/html/Heckler_Exploring_the_Importance_of_Pretrained_Feature_Extractors_for_Unsupervised_Anomaly_CVPRW_2023_paper.html
+- *Continual Visual Anomaly Detection on the Edge: Benchmark and Efficient Solutions* (PatchCoreCL++), 2026 — https://arxiv.org/abs/2604.06435
+- Jung vd., *Memory-Bounded Continuation of Greedy Sampling for Continual Anomaly Detection* (ContCore), 2026 — https://arxiv.org/abs/2608.15277
