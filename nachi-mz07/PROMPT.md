@@ -1,11 +1,10 @@
 Nachi MZ07 robotla freze işleme için bir G-code → Nachi robot programı çeviricisi ve 3B simülatör yap. Arayüz ve açıklamalar Türkçe olsun. Bu aşamada gerçek robota bağlanma; yalnızca simülasyon ve dosya üretimi.
 
 ## 0. ÖRNEK DOSYALAR
-Örnek G-code'lar GitHub'da: buslu5757/deneme reposu, claude/relaxed-allen-ie7awo dalı, nachi-mz07/ornekler/ klasörü.
-- O1001_HAVUZ.nc (T1, havuz) ve O1002_PAH.nc (T2, pah)
-- Yanında yoksa indir: git clone --filter=blob:none --no-checkout --single-branch -b claude/relaxed-allen-ie7awo https://github.com/buslu5757/deneme.git kaynak, sonra kaynak klasöründe: git sparse-checkout set nachi-mz07 ve git checkout
-- Projeyi ayrı, yeni bir klasörde kur ve iki dosyayı onun ornekler/ klasörüne kopyala. deneme reposundaki videolara dokunma.
-- Bu iki dosyayı değiştirme; test girdisi olarak kullan. SolidCAM'den (standart FANUC 3 eksen postu, mm) alınan başka dosyalar da yüklenebilsin.
+Projeyi bulunduğun klasörde kur. Şu iki G-code dosyasını indirip ornekler/ klasörüne koy:
+- Havuz (T1): https://raw.githubusercontent.com/buslu5757/deneme/claude/relaxed-allen-ie7awo/nachi-mz07/ornekler/O1001_HAVUZ.nc
+- Pah (T2): https://raw.githubusercontent.com/buslu5757/deneme/claude/relaxed-allen-ie7awo/nachi-mz07/ornekler/O1002_PAH.nc
+Bu iki dosyayı değiştirme; test girdisi olarak kullan. SolidCAM'den (standart FANUC 3 eksen postu, mm) alınan başka dosyalar da yüklenebilsin.
 
 ## 1. İŞ
 - Parça: 200x200x200 mm sarı kestamit (döküm PA6), yaklaşık 9 kg.
